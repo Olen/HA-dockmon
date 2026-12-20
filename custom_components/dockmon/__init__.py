@@ -23,6 +23,7 @@ from .coordinator import (
     host_is_online,
     legacy_container_keys,
 )
+from .events import async_fire_new_events
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -205,11 +206,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _prune_stale_devices(hass, entry, coordinator, missing_since)
 
     @callback
-    def _sync_registry() -> None:
+    def _on_update() -> None:
         _register_host_devices(hass, entry, coordinator)
         _prune_stale_devices(hass, entry, coordinator, missing_since)
+        # Listeners also run after a failed poll; DockMon is likely unreachable then.
+        if coordinator.last_update_success:
+            entry.async_create_background_task(
+                hass, async_fire_new_events(hass, entry, coordinator), "dockmon events"
+            )
 
-    entry.async_on_unload(coordinator.async_add_listener(_sync_registry))
+    entry.async_on_unload(coordinator.async_add_listener(_on_update))
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

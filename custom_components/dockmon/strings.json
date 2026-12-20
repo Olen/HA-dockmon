@@ -34,5 +34,15 @@
       "already_configured": "This DockMon instance is already configured.",
       "reauth_successful": "DockMon was successfully re-authenticated."
     }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "started": "Container started",
+      "restarted": "Container restarted",
+      "stopped": "Container stopped",
+      "died": "Container died",
+      "health_changed": "Container health changed",
+      "update_available": "Container update available"
+    }
   }
 }

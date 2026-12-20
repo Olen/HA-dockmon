@@ -9,6 +9,7 @@ A Home Assistant integration to monitor and control Docker containers via [DockM
 - **Switch** – Start/stop each container directly from HA
 - **Binary sensor** – Running state of each container
 - **Sensors** – CPU %, Memory %, Memory usage (MB), container state
+- **Events and device triggers** – container started, restarted, stopped, died, health changed and update available
 - Automatic discovery of all hosts and containers
 - Devices survive container recreation (identified by host + container name, not by the Docker ID)
 - Devices of removed containers/hosts are cleaned up automatically
@@ -40,7 +41,7 @@ A Home Assistant integration to monitor and control Docker containers via [DockM
 | Field                       | Description                                                                              |
 | --------------------------- | ---------------------------------------------------------------------------------------- |
 | **DockMon URL**             | Base URL of your DockMon instance (e.g. `https://dockmon.example.com`)                    |
-| **API Key**                 | API key with read + write permissions                                                     |
+| **API Key**                 | API key with read + write permissions; add `events.view` for events and device triggers   |
 | **Verify SSL certificate**  | On by default. Turn it off only for a self-signed certificate — it protects the API key. |
 
 If the API key is later revoked or rotated, Home Assistant raises a repair issue
@@ -62,6 +63,36 @@ For each Docker container, the integration creates a **device** with the followi
 | Memory        | Sensor        | Memory usage (%)                          |
 | Memory Usage  | Sensor        | Memory usage (MB)                         |
 | State         | Sensor        | Raw Docker state (`running`, `exited`, …) |
+
+## Events and device triggers
+
+After each poll, the integration reads DockMon's event log and fires a
+`dockmon_event` in Home Assistant for every new event. Events that happen between
+two polls are not missed, so a quick restart is caught even though the
+container is running again by the next poll.
+
+Each container device offers these device triggers: **Container started**,
+**restarted**, **stopped**, **died**, **health changed** and **update available**.
+For anything else, use an event trigger on `dockmon_event`:
+
+```yaml
+trigger:
+  - platform: event
+    event_type: dockmon_event
+    event_data:
+      kind: died
+```
+
+The event data contains `kind` (one of the trigger types above, or `null` for
+other DockMon events), `device_id`, `config_entry_id`, `event_id`, `category`,
+`event_type`, `severity`, `host_id`, `host_name`, `container_id`,
+`container_name`, `old_state`, `new_state`, `title`, `message` and `timestamp`.
+
+Events need the `events.view` permission on the API key's group. Without it,
+the rest of the integration keeps working, events are turned off and a warning
+is logged; grant the permission and reload the integration to turn them on.
+Events start from when the integration is loaded: what DockMon logged before
+that is not replayed.
 
 ## Contributing
 
