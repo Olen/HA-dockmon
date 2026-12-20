@@ -83,12 +83,12 @@ An update the policy warns about can be confirmed from an automation or a
 script with the `dockmon.install_update` action and `force: true`. An update
 the policy blocks is never installed.
 
-To have Home Assistant install them by default, turn on **Install updates
-that DockMon's policy warns about** in the integration's options. Updates the policy warns about
-then keep their Install button, and installing them from Home Assistant,
-including automations that call `update.install`, counts as the confirmation
-DockMon asks for. `force` on `dockmon.install_update` still overrides the
-option either way.
+The option **Install updates that DockMon's policy warns about** lets Home
+Assistant's own Install do the same. Updates the policy warns about then keep
+their Install button, and when you install one, from the Updates panel or with
+`update.install` in an automation, Home Assistant sends the confirmation
+DockMon asks for. Nothing is installed unless you ask for it. `force` on
+`dockmon.install_update` still overrides the option either way.
 
 ```yaml
 alias: Update Nextcloud at night
