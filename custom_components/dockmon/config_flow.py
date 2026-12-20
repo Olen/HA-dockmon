@@ -13,10 +13,10 @@ from homeassistant.data_entry_flow import FlowResult
 
 from .const import (
     CONF_API_KEY,
-    CONF_CONFIRM_UPDATE_WARNINGS,
+    CONF_INSTALL_WARNED_UPDATES,
     CONF_URL,
     CONF_VERIFY_SSL,
-    DEFAULT_CONFIRM_UPDATE_WARNINGS,
+    DEFAULT_INSTALL_WARNED_UPDATES,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
 )
@@ -96,9 +96,9 @@ class DockmonOptionsFlow(config_entries.OptionsFlowWithReload):
         if user_input is not None:
             return self.async_create_entry(data=user_input)
         current = self.config_entry.options.get(
-            CONF_CONFIRM_UPDATE_WARNINGS, DEFAULT_CONFIRM_UPDATE_WARNINGS
+            CONF_INSTALL_WARNED_UPDATES, DEFAULT_INSTALL_WARNED_UPDATES
         )
-        schema = vol.Schema({vol.Required(CONF_CONFIRM_UPDATE_WARNINGS, default=current): bool})
+        schema = vol.Schema({vol.Required(CONF_INSTALL_WARNED_UPDATES, default=current): bool})
         return self.async_show_form(step_id="init", data_schema=schema)
 
 

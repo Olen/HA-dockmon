@@ -10,7 +10,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.dockmon.const import (
-    CONF_CONFIRM_UPDATE_WARNINGS,
+    CONF_INSTALL_WARNED_UPDATES,
     DOMAIN,
     SERVICE_INSTALL_UPDATE,
     UPDATE_LOOKUPS_PER_POLL,
@@ -128,7 +128,7 @@ async def test_the_tracker_limits_lookups_per_refresh():
         async_fetch_updates_summary=AsyncMock(return_value=set()),
         async_fetch_update_status=AsyncMock(return_value=update_status("1.0", "aaaaaaaaaaaa")),
     )
-    tracker = UpdateTracker(coordinator, confirm_warnings=False)
+    tracker = UpdateTracker(coordinator, install_warned=False)
 
     await tracker.async_refresh()
     assert coordinator.async_fetch_update_status.await_count == UPDATE_LOOKUPS_PER_POLL
@@ -145,7 +145,7 @@ async def test_the_tracker_drops_removed_containers():
         async_fetch_updates_summary=AsyncMock(return_value=set()),
         async_fetch_update_status=AsyncMock(return_value=update_status("1.0", "aaaaaaaaaaaa")),
     )
-    tracker = UpdateTracker(coordinator, confirm_warnings=False)
+    tracker = UpdateTracker(coordinator, install_warned=False)
     await tracker.async_refresh()
     assert tracker.status("h1_web") is not None
 
@@ -345,38 +345,38 @@ def _available(result=None, reason=None):
 
 
 def test_a_warning_is_logged_with_the_force_option(caplog):
-    log_hidden_install("nextcloud", None, _available("warn", "major version"), confirm_warnings=False)
+    log_hidden_install("nextcloud", None, _available("warn", "major version"), install_warned=False)
     assert "nextcloud (major version)" in caplog.text
     assert "dockmon.install_update with force: true" in caplog.text
 
 
 def test_a_block_is_logged_without_the_force_option(caplog):
-    log_hidden_install("nextcloud", None, _available("block", "database"), confirm_warnings=False)
+    log_hidden_install("nextcloud", None, _available("block", "database"), install_warned=False)
     assert "blocks updating nextcloud (database)" in caplog.text
     assert "force" not in caplog.text
 
 
 def test_the_same_verdict_is_logged_only_once(caplog):
     log_hidden_install(
-        "nextcloud", _available("warn", "major version"), _available("warn", "major version"), confirm_warnings=False
+        "nextcloud", _available("warn", "major version"), _available("warn", "major version"), install_warned=False
     )
     assert caplog.text == ""
 
 
 def test_nothing_is_logged_for_an_allowed_update_or_none_at_all(caplog):
-    log_hidden_install("nextcloud", None, _available(), confirm_warnings=False)
+    log_hidden_install("nextcloud", None, _available(), install_warned=False)
     no_update = _with_policy(update_status("29.0.1", "aaaaaaaaaaaa"), "block", "database")
-    log_hidden_install("nextcloud", None, no_update, confirm_warnings=False)
+    log_hidden_install("nextcloud", None, no_update, install_warned=False)
     assert caplog.text == ""
 
 
-def test_a_confirmed_warning_is_not_logged(caplog):
-    log_hidden_install("nextcloud", None, _available("warn", "major version"), confirm_warnings=True)
+def test_a_warning_is_not_logged_when_the_option_installs_it(caplog):
+    log_hidden_install("nextcloud", None, _available("warn", "major version"), install_warned=True)
     assert caplog.text == ""
 
 
-def test_a_block_is_logged_even_when_warnings_are_confirmed(caplog):
-    log_hidden_install("nextcloud", None, _available("block", "database"), confirm_warnings=True)
+def test_a_block_is_logged_even_with_the_option(caplog):
+    log_hidden_install("nextcloud", None, _available("block", "database"), install_warned=True)
     assert "blocks updating nextcloud" in caplog.text
 
 
@@ -390,13 +390,13 @@ def _mock_policy(aioclient_mock, result, reason):
     aioclient_mock.post(EXECUTE_C1, json={"status": "success", "message": "ok"})
 
 
-def _confirm_warnings(hass, entry):
-    hass.config_entries.async_update_entry(entry, options={CONF_CONFIRM_UPDATE_WARNINGS: True})
+def _install_warned(hass, entry):
+    hass.config_entries.async_update_entry(entry, options={CONF_INSTALL_WARNED_UPDATES: True})
 
 
-async def test_the_option_confirms_warnings_from_install(hass, api_with_an_update, config_entry, caplog):
+async def test_the_option_installs_warned_updates(hass, api_with_an_update, config_entry, caplog):
     _mock_policy(api_with_an_update, "warn", "major version")
-    _confirm_warnings(hass, config_entry)
+    _install_warned(hass, config_entry)
     await _setup(hass, config_entry)
 
     state = hass.states.get(_entity_id(hass, NEXTCLOUD))
@@ -412,7 +412,7 @@ async def test_the_option_confirms_warnings_from_install(hass, api_with_an_updat
 
 async def test_an_explicit_force_overrides_the_option(hass, api_with_an_update, config_entry):
     _mock_policy(api_with_an_update, "warn", "major version")
-    _confirm_warnings(hass, config_entry)
+    _install_warned(hass, config_entry)
     await _setup(hass, config_entry)
 
     await hass.services.async_call(
@@ -424,7 +424,7 @@ async def test_an_explicit_force_overrides_the_option(hass, api_with_an_update, 
 
 async def test_the_option_does_not_unblock(hass, api_with_an_update, config_entry):
     _mock_policy(api_with_an_update, "block", "database")
-    _confirm_warnings(hass, config_entry)
+    _install_warned(hass, config_entry)
     await _setup(hass, config_entry)
 
     state = hass.states.get(_entity_id(hass, NEXTCLOUD))
@@ -437,8 +437,8 @@ async def test_the_options_flow_saves_the_option(hass, api_with_an_update, confi
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
     assert result["step_id"] == "init"
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], user_input={CONF_CONFIRM_UPDATE_WARNINGS: True}
+        result["flow_id"], user_input={CONF_INSTALL_WARNED_UPDATES: True}
     )
     await hass.async_block_till_done()
 
-    assert config_entry.options == {CONF_CONFIRM_UPDATE_WARNINGS: True}
+    assert config_entry.options == {CONF_INSTALL_WARNED_UPDATES: True}

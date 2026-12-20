@@ -83,8 +83,8 @@ An update the policy warns about can be confirmed from an automation or a
 script with the `dockmon.install_update` action and `force: true`. An update
 the policy blocks is never installed.
 
-To have Home Assistant confirm warnings by default, turn on **Confirm DockMon
-update warnings** in the integration's options. Updates the policy warns about
+To have Home Assistant install them by default, turn on **Install updates
+that DockMon's policy warns about** in the integration's options. Updates the policy warns about
 then keep their Install button, and installing them from Home Assistant,
 including automations that call `update.install`, counts as the confirmation
 DockMon asks for. `force` on `dockmon.install_update` still overrides the

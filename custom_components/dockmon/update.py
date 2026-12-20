@@ -20,8 +20,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     ATTR_FORCE,
-    CONF_CONFIRM_UPDATE_WARNINGS,
-    DEFAULT_CONFIRM_UPDATE_WARNINGS,
+    CONF_INSTALL_WARNED_UPDATES,
+    DEFAULT_INSTALL_WARNED_UPDATES,
     DOMAIN,
     SERVICE_INSTALL_UPDATE,
     UPDATE_LOOKUPS_PER_POLL,
@@ -92,7 +92,7 @@ def versions(status: dict) -> tuple[str | None, str | None]:
     return installed, latest
 
 
-def install_allowed(check: dict | None, confirm_warnings: bool) -> bool:
+def install_allowed(check: dict | None, install_warned: bool) -> bool:
     """Whether Install can work: never when the policy blocks, after a warning only if confirmed."""
     if check is None:
         # DockMon could not check; it checks again when the update is installed.
@@ -100,24 +100,24 @@ def install_allowed(check: dict | None, confirm_warnings: bool) -> bool:
     if check["result"] == POLICY_BLOCK:
         return False
     if check["result"] == POLICY_WARN:
-        return confirm_warnings
+        return install_warned
     return True
 
 
-def _hidden_install_reason(payload: dict, confirm_warnings: bool) -> tuple[str, str] | None:
+def _hidden_install_reason(payload: dict, install_warned: bool) -> tuple[str, str] | None:
     """Policy result and reason when an available update gets no Install button."""
     check = payload["validation_info"]
-    if not payload["update_available"] or install_allowed(check, confirm_warnings):
+    if not payload["update_available"] or install_allowed(check, install_warned):
         return None
     return check["result"], check["reason"]
 
 
-def log_hidden_install(name: str, previous: dict | None, payload: dict, confirm_warnings: bool) -> None:
+def log_hidden_install(name: str, previous: dict | None, payload: dict, install_warned: bool) -> None:
     """Explain once why an update has no Install button, when that first happens."""
-    hidden = _hidden_install_reason(payload, confirm_warnings)
+    hidden = _hidden_install_reason(payload, install_warned)
     if hidden is None:
         return
-    if previous is not None and _hidden_install_reason(previous, confirm_warnings) == hidden:
+    if previous is not None and _hidden_install_reason(previous, install_warned) == hidden:
         return
     result, reason = hidden
     if result == POLICY_BLOCK:
@@ -131,7 +131,7 @@ def log_hidden_install(name: str, previous: dict | None, payload: dict, confirm_
     _LOGGER.warning(
         "DockMon's update policy asks for confirmation before updating %s (%s), so its "
         "Install button is hidden. Confirm the update in DockMon, call %s.%s with %s: true, "
-        "or turn on the integration's option to confirm update warnings",
+        "or turn on the integration's option to install updates DockMon's policy warns about",
         name,
         reason,
         DOMAIN,
@@ -143,9 +143,9 @@ def log_hidden_install(name: str, previous: dict | None, payload: dict, confirm_
 class UpdateTracker:
     """DockMon's update status per container, refreshed after each poll."""
 
-    def __init__(self, coordinator: DockmonCoordinator, confirm_warnings: bool) -> None:
+    def __init__(self, coordinator: DockmonCoordinator, install_warned: bool) -> None:
         self._coordinator = coordinator
-        self._confirm_warnings = confirm_warnings
+        self._install_warned = install_warned
         self._statuses: dict[str, TrackedStatus] = {}
         self._listeners: list[Callable[[], None]] = []
         self._lock = asyncio.Lock()
@@ -188,7 +188,7 @@ class UpdateTracker:
                     _LOGGER.debug("Fetching the update status of %s failed: %s", key, err)
                     continue
                 log_hidden_install(
-                    container_name(container), self.status(key), payload, self._confirm_warnings
+                    container_name(container), self.status(key), payload, self._install_warned
                 )
                 self._statuses[key] = TrackedStatus(
                     container_id=container["id"],
@@ -205,14 +205,14 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator: DockmonCoordinator = hass.data[DOMAIN][entry.entry_id]
-    confirm_warnings = entry.options.get(CONF_CONFIRM_UPDATE_WARNINGS, DEFAULT_CONFIRM_UPDATE_WARNINGS)
-    tracker = UpdateTracker(coordinator, confirm_warnings)
+    install_warned = entry.options.get(CONF_INSTALL_WARNED_UPDATES, DEFAULT_INSTALL_WARNED_UPDATES)
+    tracker = UpdateTracker(coordinator, install_warned)
     known_keys: set[str] = set()
 
     @callback
     def _add_new_entities() -> None:
         new = [
-            DockmonContainerUpdate(coordinator, c, tracker, confirm_warnings)
+            DockmonContainerUpdate(coordinator, c, tracker, install_warned)
             for key, c in coordinator.data["containers_by_key"].items()
             if key not in known_keys
         ]
@@ -272,11 +272,11 @@ class DockmonContainerUpdate(DockmonContainerEntity, UpdateEntity):
         coordinator: DockmonCoordinator,
         container: dict,
         tracker: UpdateTracker,
-        confirm_warnings: bool,
+        install_warned: bool,
     ) -> None:
         super().__init__(coordinator, container)
         self._tracker = tracker
-        self._confirm_warnings = confirm_warnings
+        self._install_warned = install_warned
         self._attr_unique_id = f"{DOMAIN}_{self.key}_update"
         self._attr_in_progress = False
 
@@ -298,7 +298,7 @@ class DockmonContainerUpdate(DockmonContainerEntity, UpdateEntity):
     def supported_features(self) -> UpdateEntityFeature:
         # An Install button that could only fail is left out; a warning can still be
         # confirmed with dockmon.install_update.
-        if install_allowed(self._policy_check, self._confirm_warnings):
+        if install_allowed(self._policy_check, self._install_warned):
             return UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
         return UpdateEntityFeature.PROGRESS
 
@@ -345,7 +345,7 @@ class DockmonContainerUpdate(DockmonContainerEntity, UpdateEntity):
         Without force, the integration's option decides.
         """
         if force is None:
-            force = self._confirm_warnings
+            force = self._install_warned
         container_id = self._container_id
         if container_id is None:
             raise HomeAssistantError(

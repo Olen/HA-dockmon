@@ -42,7 +42,7 @@
       "fields": {
         "force": {
           "name": "Force",
-          "description": "Go ahead when DockMon's update policy asks for confirmation. Without it, the integration's option to confirm update warnings decides. An update the policy blocks is never installed."
+          "description": "Go ahead when DockMon's update policy asks for confirmation. Without it, the integration's option to install updates DockMon's policy warns about decides. An update the policy blocks is never installed."
         }
       }
     }
@@ -52,10 +52,10 @@
       "init": {
         "title": "DockMon options",
         "data": {
-          "confirm_update_warnings": "Confirm DockMon update warnings"
+          "install_warned_updates": "Install updates that DockMon's policy warns about"
         },
         "data_description": {
-          "confirm_update_warnings": "When DockMon's update policy warns about an update, installing it from Home Assistant counts as the confirmation DockMon asks for. This includes automations that call update.install. Updates the policy blocks are never installed."
+          "install_warned_updates": "When DockMon's update policy warns about an update, it keeps its Install button in Home Assistant, and installing it counts as the confirmation DockMon asks for. This includes automations that call update.install. Updates the policy blocks are never installed."
         }
       }
     }
