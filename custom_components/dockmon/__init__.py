@@ -6,7 +6,7 @@ import time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 
 from .config_flow import unique_id_for
 from .const import (
@@ -23,7 +23,7 @@ from .coordinator import (
     host_is_online,
     legacy_container_keys,
 )
-from .events import async_fire_new_events
+from .events import async_fire_new_events, missing_events_view_issue_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -196,6 +196,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         config_entry=entry,
     )
     await coordinator.async_config_entry_first_refresh()
+    # Raised again on the next poll if the API key still lacks events.view.
+    ir.async_delete_issue(hass, DOMAIN, missing_events_view_issue_id(entry))
 
     # Keyed by device registry ID: when each device was first seen missing.
     missing_since: dict[str, float] = {}

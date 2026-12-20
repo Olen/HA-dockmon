@@ -3,10 +3,12 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 
 from .const import DOMAIN, EVENT_DOCKMON
-from .coordinator import DockmonCoordinator, container_key, container_name
+from .coordinator import EVENTS_CAPABILITY, DockmonCoordinator, container_key, container_name
+
+MISSING_EVENTS_VIEW_ISSUE = "missing_events_view"
 
 # DockMon names the kind of a container event only in its title, e.g.
 # "Container Restarted: web": a restart and a start both log new_state "running".
@@ -35,6 +37,10 @@ PASSED_THROUGH_FIELDS = (
     "message",
     "timestamp",
 )
+
+
+def missing_events_view_issue_id(entry: ConfigEntry) -> str:
+    return f"{MISSING_EVENTS_VIEW_ISSUE}_{entry.entry_id}"
 
 
 def event_kind(event: dict) -> str | None:
@@ -77,6 +83,17 @@ def find_container(event: dict, containers: list[dict]) -> dict | None:
 async def async_fire_new_events(hass: HomeAssistant, entry: ConfigEntry, coordinator: DockmonCoordinator) -> None:
     """Fetch the events DockMon logged since the last call and fire a `dockmon_event` for each."""
     new_events = await coordinator.async_fetch_new_events()
+    if not coordinator.events_enabled:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            missing_events_view_issue_id(entry),
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=MISSING_EVENTS_VIEW_ISSUE,
+            translation_placeholders={"title": entry.title, "capability": EVENTS_CAPABILITY},
+        )
+        return
     if not new_events:
         return
 

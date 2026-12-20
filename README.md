@@ -89,8 +89,9 @@ other DockMon events), `device_id`, `config_entry_id`, `event_id`, `category`,
 `container_name`, `old_state`, `new_state`, `title`, `message` and `timestamp`.
 
 Events need the `events.view` permission on the API key's group. Without it,
-the rest of the integration keeps working, events are turned off and a warning
-is logged; grant the permission and reload the integration to turn them on.
+the rest of the integration keeps working, events are turned off and Home
+Assistant raises a repair issue; grant the permission and reload the
+integration to turn them on.
 Events start from when the integration is loaded: what DockMon logged before
 that is not replayed.
 

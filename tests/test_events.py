@@ -3,7 +3,7 @@ import aiohttp
 import pytest
 from homeassistant.components import automation
 from homeassistant.components.device_automation import DeviceAutomationType
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     async_capture_events,
@@ -13,9 +13,14 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.dockmon.const import DOMAIN, EVENT_DOCKMON
 from custom_components.dockmon.coordinator import DockmonCoordinator
-from custom_components.dockmon.events import EVENT_KINDS, event_kind, find_container
+from custom_components.dockmon.events import (
+    EVENT_KINDS,
+    event_kind,
+    find_container,
+    missing_events_view_issue_id,
+)
 
-from .conftest import ALL_CAPABILITIES, CONTAINERS, HOSTS, URL
+from .conftest import ALL_CAPABILITIES, CONTAINERS, HOSTS, NO_EVENTS, URL
 
 EVENTS_URL = f"{URL}/api/events"
 
@@ -236,3 +241,42 @@ async def test_device_trigger_fires_only_for_its_kind_and_device(hass, mock_api,
     hass.bus.async_fire(EVENT_DOCKMON, {"device_id": nextcloud.id, "kind": "restarted"})
     await hass.async_block_till_done()
     assert len(calls) == 1
+
+
+def _mock_inventory(aioclient_mock, events_status=200):
+    aioclient_mock.get(f"{URL}/api/hosts", json=HOSTS)
+    aioclient_mock.get(f"{URL}/api/containers", json=CONTAINERS)
+    aioclient_mock.get(f"{URL}/api/v2/auth/me", json=ALL_CAPABILITIES)
+    if events_status == 200:
+        aioclient_mock.get(EVENTS_URL, json=NO_EVENTS)
+    else:
+        aioclient_mock.get(EVENTS_URL, status=events_status)
+
+
+async def _poll(hass, entry):
+    await hass.data[DOMAIN][entry.entry_id].async_refresh()
+    await hass.async_block_till_done()
+
+
+async def test_missing_events_view_raises_a_repair_issue(hass, aioclient_mock, config_entry):
+    _mock_inventory(aioclient_mock, events_status=403)
+    await _setup(hass, config_entry)
+    await _poll(hass, config_entry)
+
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, missing_events_view_issue_id(config_entry))
+    assert issue is not None
+    assert issue.translation_placeholders["capability"] == "events.view"
+
+
+async def test_reload_clears_the_issue_once_events_work(hass, aioclient_mock, config_entry):
+    _mock_inventory(aioclient_mock, events_status=403)
+    await _setup(hass, config_entry)
+    await _poll(hass, config_entry)
+
+    aioclient_mock.clear_requests()
+    _mock_inventory(aioclient_mock)
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    await _poll(hass, config_entry)
+
+    assert ir.async_get(hass).async_get_issue(DOMAIN, missing_events_view_issue_id(config_entry)) is None

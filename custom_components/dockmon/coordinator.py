@@ -224,6 +224,11 @@ class DockmonCoordinator(DataUpdateCoordinator):
                 return []
             return self._advance_event_cursor(events)
 
+    @property
+    def events_enabled(self) -> bool:
+        """False once DockMon refused the events because the key lacks events.view."""
+        return self._events_enabled
+
     def _advance_event_cursor(self, events: list[dict]) -> list[dict]:
         """Drop events already fired and move the cursor past the rest."""
         new_events = [e for e in events if e["id"] not in self._fired_at_cursor]
