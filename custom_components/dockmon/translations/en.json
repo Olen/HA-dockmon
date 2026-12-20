@@ -34,5 +34,17 @@
       "already_configured": "This DockMon instance is already configured.",
       "reauth_successful": "DockMon was successfully re-authenticated."
     }
+  },
+  "services": {
+    "install_update": {
+      "name": "Install container update",
+      "description": "Updates a container to the latest image DockMon found. Unlike Install on the update entity, it can confirm an update that DockMon's update policy warns about.",
+      "fields": {
+        "force": {
+          "name": "Force",
+          "description": "Go ahead when DockMon's update policy asks for confirmation. An update the policy blocks is never installed."
+        }
+      }
+    }
   }
 }

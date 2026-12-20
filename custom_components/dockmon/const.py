@@ -1,7 +1,7 @@
 """Constants for the DockMon integration."""
 
 DOMAIN = "dockmon"
-PLATFORMS = ["switch", "sensor", "binary_sensor"]
+PLATFORMS = ["switch", "sensor", "binary_sensor", "update"]
 
 CONF_URL = "url"
 CONF_API_KEY = "api_key"
@@ -27,6 +27,19 @@ API_CONTAINERS = "/api/containers"
 API_CONTAINER_START = "/api/hosts/{host_id}/containers/{container_id}/start"
 API_CONTAINER_STOP = "/api/hosts/{host_id}/containers/{container_id}/stop"
 API_CONTAINER_RESTART = "/api/hosts/{host_id}/containers/{container_id}/restart"
+API_UPDATES_SUMMARY = "/api/updates/summary"
+API_UPDATE_STATUS = "/api/hosts/{host_id}/containers/{container_id}/update-status"
+API_EXECUTE_UPDATE = "/api/hosts/{host_id}/containers/{container_id}/execute-update"
+
+# DockMon answers an update only once the image is pulled and the container recreated.
+UPDATE_TIMEOUT = 30 * 60  # seconds
+# Update-status lookups per poll, so a large setup is not asked about every container at once.
+UPDATE_LOOKUPS_PER_POLL = 20
+# A container with an update can get a newer one while still flagged; look again this often.
+UPDATE_STATUS_MAX_AGE = 6 * 60 * 60  # seconds
+
+SERVICE_INSTALL_UPDATE = "install_update"
+ATTR_FORCE = "force"
 
 CONTAINER_STATE_RUNNING = "running"
 CONTAINER_STATE_STOPPED = "exited"
