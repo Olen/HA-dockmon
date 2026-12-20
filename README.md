@@ -73,11 +73,12 @@ container is running again by the next poll.
 
 Each container device offers these device triggers: **Container started**,
 **restarted**, **stopped**, **died**, **health changed** and **update available**.
-For anything else, use an event trigger on `dockmon_event`:
+For anything else, use an event trigger on `dockmon_event`, for example to
+react to any container on any host:
 
 ```yaml
-trigger:
-  - platform: event
+triggers:
+  - trigger: event
     event_type: dockmon_event
     event_data:
       kind: died
@@ -87,6 +88,115 @@ The event data contains `kind` (one of the trigger types above, or `null` for
 other DockMon events), `device_id`, `config_entry_id`, `event_id`, `category`,
 `event_type`, `severity`, `host_id`, `host_name`, `container_id`,
 `container_name`, `old_state`, `new_state`, `title`, `message` and `timestamp`.
+
+### Examples
+
+Get a notification when a container dies, with its name and host:
+
+```yaml
+alias: Notify when a container dies
+triggers:
+  - trigger: event
+    event_type: dockmon_event
+    event_data:
+      kind: died
+actions:
+  - action: notify.notify
+    data:
+      title: "{{ trigger.event.data.container_name }} died"
+      message: >-
+        {{ trigger.event.data.container_name }} on
+        {{ trigger.event.data.host_name }}: {{ trigger.event.data.message }}
+```
+
+Get a notification when one container restarts, using its device trigger. The
+automation editor fills in `device_id` when you pick the container device:
+
+```yaml
+alias: Nextcloud restarted
+triggers:
+  - trigger: device
+    domain: dockmon
+    device_id: 0123456789abcdef0123456789abcdef
+    type: restarted
+actions:
+  - action: notify.notify
+    data:
+      message: Nextcloud was restarted
+```
+
+Only react when a container becomes unhealthy, not when it recovers:
+
+```yaml
+alias: Container unhealthy
+triggers:
+  - trigger: event
+    event_type: dockmon_event
+    event_data:
+      kind: health_changed
+conditions:
+  - condition: template
+    value_template: "{{ trigger.event.data.new_state == 'unhealthy' }}"
+actions:
+  - action: persistent_notification.create
+    data:
+      title: "{{ trigger.event.data.container_name }} is unhealthy"
+      message: "{{ trigger.event.data.title }}"
+```
+
+Get a notification when an update is available, but not at night:
+
+```yaml
+alias: Container update available
+triggers:
+  - trigger: event
+    event_type: dockmon_event
+    event_data:
+      kind: update_available
+conditions:
+  - condition: time
+    after: "08:00:00"
+    before: "22:00:00"
+actions:
+  - action: persistent_notification.create
+    data:
+      notification_id: "dockmon_update_{{ trigger.event.data.container_name }}"
+      title: Update available
+      message: "{{ trigger.event.data.title }}"
+```
+
+Warn when a container keeps restarting, here three times within ten minutes:
+
+```yaml
+alias: Container keeps restarting
+triggers:
+  - trigger: event
+    event_type: dockmon_event
+    event_data:
+      kind: restarted
+variables:
+  name: "{{ trigger.event.data.container_name }}"
+actions:
+  - action: counter.increment
+    target:
+      entity_id: counter.dockmon_restarts
+  - if:
+      - condition: numeric_state
+        entity_id: counter.dockmon_restarts
+        above: 2
+    then:
+      - action: notify.notify
+        data:
+          message: "{{ name }} keeps restarting"
+  - delay: "00:10:00"
+  - action: counter.decrement
+    target:
+      entity_id: counter.dockmon_restarts
+mode: parallel
+```
+
+The last example needs a `counter.dockmon_restarts` helper, and counts restarts
+of all containers together.
 
 Events need the `events.view` permission on the API key's group. Without it,
 the rest of the integration keeps working, events are turned off and Home
