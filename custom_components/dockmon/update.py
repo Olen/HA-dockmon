@@ -20,6 +20,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     ATTR_FORCE,
+    CONF_CONFIRM_UPDATE_WARNINGS,
+    DEFAULT_CONFIRM_UPDATE_WARNINGS,
     DOMAIN,
     SERVICE_INSTALL_UPDATE,
     UPDATE_LOOKUPS_PER_POLL,
@@ -31,8 +33,9 @@ from .entity import DockmonContainerEntity
 _LOGGER = logging.getLogger(__name__)
 
 UPDATE_CAPABILITY = "containers.update"
-# Results of DockMon's update policy check; anything but "allow" needs a decision in DockMon.
-POLICY_ALLOW = "allow"
+# Results of DockMon's update policy check.
+POLICY_WARN = "warn"
+POLICY_BLOCK = "block"
 
 
 def summary_key(container: dict) -> str:
@@ -89,21 +92,35 @@ def versions(status: dict) -> tuple[str | None, str | None]:
     return installed, latest
 
 
-def _hidden_install_reason(payload: dict) -> tuple[str, str] | None:
+def install_allowed(check: dict | None, confirm_warnings: bool) -> bool:
+    """Whether Install can work: never when the policy blocks, after a warning only if confirmed."""
+    if check is None:
+        # DockMon could not check; it checks again when the update is installed.
+        return True
+    if check["result"] == POLICY_BLOCK:
+        return False
+    if check["result"] == POLICY_WARN:
+        return confirm_warnings
+    return True
+
+
+def _hidden_install_reason(payload: dict, confirm_warnings: bool) -> tuple[str, str] | None:
     """Policy result and reason when an available update gets no Install button."""
     check = payload["validation_info"]
-    if not payload["update_available"] or check is None or check["result"] == POLICY_ALLOW:
+    if not payload["update_available"] or install_allowed(check, confirm_warnings):
         return None
     return check["result"], check["reason"]
 
 
-def log_hidden_install(name: str, previous: dict | None, payload: dict) -> None:
+def log_hidden_install(name: str, previous: dict | None, payload: dict, confirm_warnings: bool) -> None:
     """Explain once why an update has no Install button, when that first happens."""
-    hidden = _hidden_install_reason(payload)
-    if hidden is None or (previous is not None and _hidden_install_reason(previous) == hidden):
+    hidden = _hidden_install_reason(payload, confirm_warnings)
+    if hidden is None:
+        return
+    if previous is not None and _hidden_install_reason(previous, confirm_warnings) == hidden:
         return
     result, reason = hidden
-    if result == "block":
+    if result == POLICY_BLOCK:
         _LOGGER.warning(
             "DockMon's update policy blocks updating %s (%s), so its Install button is "
             "hidden. Change the policy in DockMon to update it",
@@ -113,7 +130,8 @@ def log_hidden_install(name: str, previous: dict | None, payload: dict) -> None:
         return
     _LOGGER.warning(
         "DockMon's update policy asks for confirmation before updating %s (%s), so its "
-        "Install button is hidden. Confirm the update in DockMon, or call %s.%s with %s: true",
+        "Install button is hidden. Confirm the update in DockMon, call %s.%s with %s: true, "
+        "or turn on the integration's option to confirm update warnings",
         name,
         reason,
         DOMAIN,
@@ -125,8 +143,9 @@ def log_hidden_install(name: str, previous: dict | None, payload: dict) -> None:
 class UpdateTracker:
     """DockMon's update status per container, refreshed after each poll."""
 
-    def __init__(self, coordinator: DockmonCoordinator) -> None:
+    def __init__(self, coordinator: DockmonCoordinator, confirm_warnings: bool) -> None:
         self._coordinator = coordinator
+        self._confirm_warnings = confirm_warnings
         self._statuses: dict[str, TrackedStatus] = {}
         self._listeners: list[Callable[[], None]] = []
         self._lock = asyncio.Lock()
@@ -168,7 +187,9 @@ class UpdateTracker:
                 except (aiohttp.ClientError, TimeoutError) as err:
                     _LOGGER.debug("Fetching the update status of %s failed: %s", key, err)
                     continue
-                log_hidden_install(container_name(container), self.status(key), payload)
+                log_hidden_install(
+                    container_name(container), self.status(key), payload, self._confirm_warnings
+                )
                 self._statuses[key] = TrackedStatus(
                     container_id=container["id"],
                     flagged=summary_key(container) in flagged,
@@ -184,13 +205,14 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator: DockmonCoordinator = hass.data[DOMAIN][entry.entry_id]
-    tracker = UpdateTracker(coordinator)
+    confirm_warnings = entry.options.get(CONF_CONFIRM_UPDATE_WARNINGS, DEFAULT_CONFIRM_UPDATE_WARNINGS)
+    tracker = UpdateTracker(coordinator, confirm_warnings)
     known_keys: set[str] = set()
 
     @callback
     def _add_new_entities() -> None:
         new = [
-            DockmonContainerUpdate(coordinator, c, tracker)
+            DockmonContainerUpdate(coordinator, c, tracker, confirm_warnings)
             for key, c in coordinator.data["containers_by_key"].items()
             if key not in known_keys
         ]
@@ -215,7 +237,7 @@ async def async_setup_entry(
 
     entity_platform.async_get_current_platform().async_register_entity_service(
         SERVICE_INSTALL_UPDATE,
-        {vol.Optional(ATTR_FORCE, default=False): cv.boolean},
+        {vol.Optional(ATTR_FORCE): cv.boolean},
         "async_install_update",
     )
 
@@ -245,9 +267,16 @@ class DockmonContainerUpdate(DockmonContainerEntity, UpdateEntity):
 
     _attr_name = "Update"
 
-    def __init__(self, coordinator: DockmonCoordinator, container: dict, tracker: UpdateTracker) -> None:
+    def __init__(
+        self,
+        coordinator: DockmonCoordinator,
+        container: dict,
+        tracker: UpdateTracker,
+        confirm_warnings: bool,
+    ) -> None:
         super().__init__(coordinator, container)
         self._tracker = tracker
+        self._confirm_warnings = confirm_warnings
         self._attr_unique_id = f"{DOMAIN}_{self.key}_update"
         self._attr_in_progress = False
 
@@ -267,12 +296,11 @@ class DockmonContainerUpdate(DockmonContainerEntity, UpdateEntity):
 
     @property
     def supported_features(self) -> UpdateEntityFeature:
-        # An update the policy warns about or blocks would only fail from the Install
-        # button; a warning can still be confirmed with dockmon.install_update.
-        check = self._policy_check
-        if check is not None and check["result"] != POLICY_ALLOW:
-            return UpdateEntityFeature.PROGRESS
-        return UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
+        # An Install button that could only fail is left out; a warning can still be
+        # confirmed with dockmon.install_update.
+        if install_allowed(self._policy_check, self._confirm_warnings):
+            return UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
+        return UpdateEntityFeature.PROGRESS
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -308,11 +336,16 @@ class DockmonContainerUpdate(DockmonContainerEntity, UpdateEntity):
         return (self._container or {}).get("image")
 
     async def async_install(self, version: str | None, backup: bool, **kwargs: Any) -> None:
-        """`update.install`: never overrides a DockMon policy that asks for confirmation."""
-        await self.async_install_update(force=False)
+        """`update.install`: confirms a DockMon warning only when the option says so."""
+        await self.async_install_update()
 
-    async def async_install_update(self, force: bool) -> None:
-        """`dockmon.install_update`: force answers a DockMon warning; a block still stops it."""
+    async def async_install_update(self, force: bool | None = None) -> None:
+        """`dockmon.install_update`: force answers a DockMon warning; a block still stops it.
+
+        Without force, the integration's option decides.
+        """
+        if force is None:
+            force = self._confirm_warnings
         container_id = self._container_id
         if container_id is None:
             raise HomeAssistantError(

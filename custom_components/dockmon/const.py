@@ -7,6 +7,9 @@ CONF_URL = "url"
 CONF_API_KEY = "api_key"
 CONF_HOST_FILTER = "host_filter"
 CONF_VERIFY_SSL = "verify_ssl"
+# Option: Install counts as the confirmation DockMon's update policy asks for.
+CONF_CONFIRM_UPDATE_WARNINGS = "confirm_update_warnings"
+DEFAULT_CONFIRM_UPDATE_WARNINGS = False
 
 # DockMon walks its hosts one at a time and gives each agent host up to 30s to
 # answer a container listing, so a couple of hosts — or one slow but healthy

@@ -38,11 +38,24 @@
   "services": {
     "install_update": {
       "name": "Install container update",
-      "description": "Updates a container to the latest image DockMon found. Unlike Install on the update entity, it can confirm an update that DockMon's update policy warns about.",
+      "description": "Updates a container to the latest image DockMon found, and can confirm an update that DockMon's update policy warns about.",
       "fields": {
         "force": {
           "name": "Force",
-          "description": "Go ahead when DockMon's update policy asks for confirmation. An update the policy blocks is never installed."
+          "description": "Go ahead when DockMon's update policy asks for confirmation. Without it, the integration's option to confirm update warnings decides. An update the policy blocks is never installed."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "DockMon options",
+        "data": {
+          "confirm_update_warnings": "Confirm DockMon update warnings"
+        },
+        "data_description": {
+          "confirm_update_warnings": "When DockMon's update policy warns about an update, installing it from Home Assistant counts as the confirmation DockMon asks for. This includes automations that call update.install. Updates the policy blocks are never installed."
         }
       }
     }

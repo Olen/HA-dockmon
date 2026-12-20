@@ -5,6 +5,5 @@ install_update:
       domain: update
   fields:
     force:
-      default: false
       selector:
         boolean:

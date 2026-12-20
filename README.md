@@ -80,9 +80,15 @@ and a warning in the log explains why. The `update_policy` and
 `update_policy_reason` attributes show the policy's verdict.
 
 An update the policy warns about can be confirmed from an automation or a
-script with the `dockmon.install_update` action and `force: true`. Without
-`force`, it behaves like `update.install`. An update the policy blocks is never
-installed.
+script with the `dockmon.install_update` action and `force: true`. An update
+the policy blocks is never installed.
+
+To have Home Assistant confirm warnings by default, turn on **Confirm DockMon
+update warnings** in the integration's options. Updates the policy warns about
+then keep their Install button, and installing them from Home Assistant,
+including automations that call `update.install`, counts as the confirmation
+DockMon asks for. `force` on `dockmon.install_update` still overrides the
+option either way.
 
 ```yaml
 alias: Update Nextcloud at night
